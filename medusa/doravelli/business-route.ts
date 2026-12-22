@@ -81,7 +81,7 @@ export async function POST(req:AuthenticatedMedusaRequest,res:MedusaResponse){
           check(rows.length===lines.length,"Uma localização não está mais disponível.")
           check(rows.every((l:any)=>/^TESTE INTERNO/i.test(l.product_title||"")===Boolean(p.is_test)),"Classificação do produto mudou; revise antes de receber.")
           await trx(P).where({id}).update({status:"receiving",receiving_at:new Date(),received_by:actor})
-          const updates=[]
+          const updates:{inventory_item_id:string;location_id:string;stocked_quantity:number;metadata:Record<string,unknown>}[]=[]
           for(const x of lines){
             const l=rows.find((y:any)=>y.id===x.level_id),before=Number(l.stocked_quantity),after=before+Number(x.quantity),mid=randomUUID()
             check(Number.isSafeInteger(before)&&Number.isSafeInteger(after)&&after>=0&&after<=2147483647,"Saldo inválido ou limite excedido.")
