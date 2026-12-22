@@ -15,8 +15,9 @@ export default async function railwaySetup({ container }: ExecArgs) {
   await pg.transaction(async (trx) => {
     await trx.raw("SELECT pg_advisory_xact_lock(420261222::bigint)");
     await trx.raw("CREATE SEQUENCE IF NOT EXISTS public.doravelli_sku_seq AS bigint START WITH 1 INCREMENT BY 1 NO CYCLE");
+    await trx.raw("CREATE TABLE IF NOT EXISTS public.doravelli_variant_settings (variant_id text PRIMARY KEY, cost_cents integer CHECK (cost_cents >= 0), minimum_stock integer CHECK (minimum_stock >= 0), updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL)");
   });
-  logger.info("[doravelli] SKU sequence ready");
+  logger.info("[doravelli] SKU sequence and private variant settings ready");
 
   const wanted = process.env.MEDUSA_PUBLISHABLE_KEY;
   if (!wanted) return;
