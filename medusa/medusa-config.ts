@@ -52,8 +52,13 @@ module.exports = defineConfig({
           if (dashboard) {
             translated = translated.replace(
               /\bfallbackLng\s*:\s*["']en["']/g,
-              'lng: "ptBR", fallbackLng: ["ptBR", "en"]'
+              'lng: "pt-BR", fallbackLng: ["pt-BR", "en"]'
             );
+            // O identificador interno antigo ptBR não é uma localidade BCP 47.
+            // Normaliza a chave de recursos e a opção do perfil para que a
+            // internacionalização também resolva os plurais em português.
+            translated = translated.replace(/\bptBR\s*:\s*\{/g, '"pt-BR": {');
+            translated = translated.replace(/(["'])ptBR\1/g, '"pt-BR"');
             const labels: Record<string, string> = {
               "Default option": "Opção padrão",
               "Default option value": "Valor padrão",
