@@ -6,12 +6,12 @@ type Row=Record<string,any>
 type Data={sales:Row;history:Row[];finance:Row[];counts:Row;low:Row[];recent:Row[];top:Row[];days:number}
 export const config=defineRouteConfig({label:"Dashboard",icon:DashboardIcon})
 const menu=[["cart","PDV","/app/pdv"],["stock","Produtos","/app/products"],["movement","Movimentações","/app/movimentacoes"],["purchase","Compras","/app/compras"],["supplier","Fornecedores","/app/fornecedores"],["wallet","Financeiro","/app/financeiro"]]
-export default function Dashboard(){
+const Dashboard=()=>{
  const [data,setData]=useState<Data|null>(null),[days,setDays]=useState(30),[refresh,setRefresh]=useState(0),[error,setError]=useState(""),[loading,setLoading]=useState(true)
  useEffect(()=>{let active=true;setLoading(true);setError("");fetch("/admin/doravelli/pos?view=dashboard&days="+days,{credentials:"include",cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Não foi possível carregar o dashboard.");return r.json()}).then(d=>{if(active)setData(d)}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[days,refresh])
  const total=(kind:string,status:string)=>Number(data?.finance.find(f=>f.kind===kind&&f.status===status)?.total||0)
  const income=total("receivable","settled"),expense=total("payable","settled")
- const max=Math.max(1,...(data?.history||[]).map(d=>Number(d.revenue)||0))
+ const max=Math.max(10000,...(data?.history||[]).map(d=>Number(d.revenue)||0))
  const count=Number(data?.sales.count||0),sales=Number(data?.sales.revenue||0)
  const metrics=[["trend","Vendas presenciais",brl(sales),count+" vendas no período"],["receipt","Ticket médio",brl(count?sales/count:0),"Por venda PDV"],["wallet","A receber",brl(total("receivable","open")),"Todas as contas abertas"],["purchase","A pagar",brl(total("payable","open")),"Todas as contas abertas"]]
  return <div className="dor-page">
@@ -34,3 +34,5 @@ export default function Dashboard(){
   <section className="dor-card"><div className="dor-card-head"><h2>Últimas vendas presenciais</h2><a className="dor-link" href="/app/pdv">Ver PDV</a></div><div className="dor-table"><table><thead><tr><th>Venda</th><th>Data</th><th>Pagamento</th><th>Total</th></tr></thead><tbody>{data?.recent.map(s=><tr key={s.number}><td>#{String(s.number).padStart(6,"0")}</td><td>{datetime(s.completed_at)}</td><td>{s.payment_method}</td><td>{brl(s.total_cents)}</td></tr>)}</tbody></table></div>{!data?.recent.length&&<p className="dor-empty">Nenhuma venda real registrada.</p>}</section>
  </div>
 }
+
+export default Dashboard
