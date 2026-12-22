@@ -35,7 +35,51 @@ module.exports = defineConfig({
       cookieSecret: process.env.COOKIE_SECRET,
     },
   },
-  admin: { disable: process.env.DISABLE_MEDUSA_ADMIN === "true" },
+  admin: {
+    disable: process.env.DISABLE_MEDUSA_ADMIN === "true",
+    // Localização da Doravelli, aplicada somente ao código da interface.
+    // Mantém o fallback original para chaves que ainda não têm tradução.
+    vite: () => ({
+      plugins: [{
+        name: "doravelli-pt-br",
+        enforce: "pre" as const,
+        transform(code: string, id: string) {
+          const file = id.replace(/\\/g, "/");
+          const dashboard = file.includes("/@medusajs/dashboard/");
+          const drafts = file.includes("/@medusajs/draft-order/");
+          if (!dashboard && !drafts) return null;
+          let translated = code;
+          if (dashboard) {
+            translated = translated.replace(
+              /\bfallbackLng\s*:\s*["']en["']/g,
+              'lng: "ptBR", fallbackLng: ["ptBR", "en"]'
+            );
+            const labels: Record<string, string> = {
+              "Default option": "Opção padrão",
+              "Default option value": "Valor padrão",
+              "Default variant": "Variante padrão"
+            };
+            translated = translated.replace(
+              /(["'])(Default option value|Default option|Default variant)\1/g,
+              (_, quote: string, label: string) => quote + labels[label] + quote
+            );
+          }
+          if (drafts) {
+            translated = translated.replace(/(["'])Drafts\1/g, (_, q: string) => q + "Rascunhos" + q);
+            translated = translated.replace(/(["'])\(Optional\)\1/g, (_, q: string) => q + "(Opcional)" + q);
+          }
+          if (translated === code) return null;
+          return { code: translated, map: null };
+        },
+        transformIndexHtml(html: string) {
+          return html.replace(/<html\b[^>]*>/i, (tag: string) => {
+            if (/\blang\s*=/.test(tag)) return tag.replace(/\blang\s*=\s*["'][^"']*["']/, 'lang="pt-BR"');
+            return tag.slice(0, -1) + ' lang="pt-BR">';
+          });
+        },
+      }],
+    }),
+  },
   modules: [
     ...redisModules,
     {
