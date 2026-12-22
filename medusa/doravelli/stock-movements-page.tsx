@@ -1,3 +1,4 @@
+import { StockIcon } from "../../lib/doravelli-brand"
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Button, Container, Heading, Input } from "@medusajs/ui"
 import { useEffect,useState } from "react"
@@ -121,5 +122,5 @@ const Movements=()=>{
     </Container>
   </div>
 }
-export const config=defineRouteConfig({label:"Movimentações"})
+export const config=defineRouteConfig({label:"Movimentações",icon:StockIcon})
 export default Movements
