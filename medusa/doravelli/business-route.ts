@@ -125,7 +125,7 @@ export async function POST(req:AuthenticatedMedusaRequest,res:MedusaResponse){
         check(n===1,"Somente contas abertas podem ser baixadas.");break
       }
       case "finance_cancel":{
-        const n=await pg(F).where({id,status:"open"}).whereNull("purchase_id").update({status:"cancelled",updated_at:new Date(),updated_by:actor})
+        const n=await pg(F).where({id,status:"open"}).whereNull("purchase_id").whereNot("id","like","sale-%").update({status:"cancelled",updated_at:new Date(),updated_by:actor})
         check(n===1,"Somente contas manuais abertas podem ser canceladas.");break
       }
       default:throw new InputError("Operação inválida.")
