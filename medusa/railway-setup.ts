@@ -165,10 +165,10 @@ export default async function railwaySetup({ container }: ExecArgs) {
         ) THEN
           settled_now := s.payment_method IN ('Dinheiro','Pix');
           UPDATE doravelli_sales SET status='completed',completed_at=now() WHERE id=sid;
-          INSERT INTO doravelli_finance(id,kind,title,category,amount_cents,due_date,status,settlement_date,payment_method,notes,is_test,created_by)
+          INSERT INTO doravelli_finance(id,kind,title,category,amount_cents,due_date,status,settlement_date,payment_method,notes,is_test,created_by,updated_by)
           VALUES ('sale-'||sid,'receivable','Venda PDV #'||lpad(s.number::text,6,'0'),'Vendas presenciais',s.total_cents,s.due_date,
             CASE WHEN settled_now THEN 'settled' ELSE 'open' END,CASE WHEN settled_now THEN (now() AT TIME ZONE 'America/Sao_Paulo')::date ELSE NULL END,
-            s.payment_method,'Venda PDV '||sid,s.is_test,s.created_by);
+            s.payment_method,'Venda PDV '||sid,s.is_test,s.created_by,s.created_by);
         END IF;
         RETURN NEW;
       END;
