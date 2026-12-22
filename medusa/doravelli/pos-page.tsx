@@ -9,7 +9,7 @@ type Data={items:Item[];locations:{id:string,name:string}[];location_id:string;s
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())
 const number=(s:string)=>{const t=s.trim().replace(",",".");return /^\d+(\.\d{1,2})?$/.test(t)?Math.round(Number(t)*100):NaN}
 export const config=defineRouteConfig({label:"PDV",icon:PosIcon})
-export default function Pos(){
+const Pos=()=>{
  const [data,setData]=useState<Data|null>(null),[loc,setLoc]=useState(""),[test,setTest]=useState(false),[q,setQ]=useState(""),[search,setSearch]=useState(""),[cart,setCart]=useState<Line[]>([]),[customer,setCustomer]=useState(""),[discount,setDiscount]=useState("0"),[method,setMethod]=useState("Pix"),[due,setDue]=useState(today),[confirmed,setConfirmed]=useState(false),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[refresh,setRefresh]=useState(0),[id,setId]=useState(()=>crypto.randomUUID()),[receipt,setReceipt]=useState<Sale|null>(null)
  useEffect(()=>{let active=true;setLoading(true);fetch("/admin/doravelli/pos?tests="+(test?"1":"0")+"&q="+encodeURIComponent(search)+(loc?"&location_id="+encodeURIComponent(loc):""),{credentials:"include",cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("Não foi possível carregar o PDV.");return r.json()}).then(d=>{if(active){setData(d);if(!loc)setLoc(d.location_id||"")}}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[loc,test,search,refresh])
  const subtotal=cart.reduce((s,l)=>s+l.quantity*l.unit_cents,0),disc=number(discount),total=subtotal-disc
@@ -30,7 +30,7 @@ export default function Pos(){
   <div className="dor-pos-grid">
     <section className="dor-card"><div className="dor-card-head"><h2>Produtos</h2><span>{data?.items.length||0} itens</span></div>
      <div className="dor-search"><input aria-label="Buscar produto ou SKU" placeholder="Buscar produto ou SKU" value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")setSearch(q)}}/><button className="dor-secondary" onClick={()=>setSearch(q)}>Buscar</button></div>
-     <div className="dor-products">{data?.items.map(i=><button className="dor-product" key={i.variant_id} disabled={saving||i.available<1} onClick={()=>add(i)} aria-label={"Adicionar "+i.sku+" "+i.product_name}><div className="dor-product-image">{i.thumbnail?<img src={i.thumbnail} alt="" loading="lazy"/>:<Icon name="stock" width={34} height={34}/>}</div><div className="dor-product-desc"><strong>{i.product_name}</strong><small>{i.sku} {i.variant_name!=="Variante padrão"?i.variant_name:""}</small><b>{brl(i.unit_cents)}</b><span className={i.available?"dor-stock-good":"dor-stock-zero"}>{i.available} disponíveis</span></div><Icon name="plus"/></button>)}</div>
+     <div className="dor-products">{data?.items.map(i=><button className="dor-product" key={i.variant_id} disabled={loading||saving||i.available<1} onClick={()=>add(i)} aria-label={"Adicionar "+i.sku+" "+i.product_name}><div className="dor-product-image">{i.thumbnail?<img src={i.thumbnail} alt="" loading="lazy"/>:<Icon name="stock" width={34} height={34}/>}</div><div className="dor-product-desc"><strong>{i.product_name}</strong><small>{i.sku} {i.variant_name!=="Variante padrão"?i.variant_name:""}</small><b>{brl(i.unit_cents)}</b><span className={i.available?"dor-stock-good":"dor-stock-zero"}>{i.available} disponíveis</span></div><Icon name="plus"/></button>)}</div>
      {!data?.items.length&&<p className="dor-empty">{loading?"Carregando catálogo...":"Nenhum produto elegível. Cadastre produto publicado, preço BRL e estoque gerenciado na localização."}</p>}
     </section>
     <section className="dor-card"><div className="dor-card-head"><h2><Icon name="cart"/> Carrinho</h2><button className="dor-secondary" onClick={clear} disabled={!cart.length||saving}>Limpar</button></div>
@@ -50,3 +50,5 @@ export default function Pos(){
   <section className="dor-card"><div className="dor-card-head"><h2><Icon name="receipt"/> Histórico de vendas {test?"de teste":""}</h2></div><div className="dor-table"><table><thead><tr>{["Venda","Data","Cliente","Produtos","Pagamento","Total"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{data?.sales.map(s=><tr key={s.id}><td>#{String(s.number).padStart(6,"0")}</td><td>{datetime(s.completed_at)}</td><td>{s.customer_name||"Balcão"}</td><td>{s.lines?.map((l:any)=><p key={l.id||l.variant_id}>{l.product_name} × {l.quantity}</p>)}</td><td>{s.payment_method}</td><td><b>{brl(s.total_cents)}</b></td></tr>)}</tbody></table></div>{!data?.sales.length&&<p className="dor-empty">Nenhuma venda registrada.</p>}</section>
  </div>
 }
+
+export default Pos
