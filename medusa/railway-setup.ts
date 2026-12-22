@@ -11,6 +11,13 @@ export default async function railwaySetup({ container }: ExecArgs) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
 
+  // Persistent, concurrency-safe allocator; never reset on redeploy.
+  await pg.transaction(async (trx) => {
+    await trx.raw("SELECT pg_advisory_xact_lock(420261222::bigint)");
+    await trx.raw("CREATE SEQUENCE IF NOT EXISTS public.doravelli_sku_seq AS bigint START WITH 1 INCREMENT BY 1 NO CYCLE");
+  });
+  logger.info("[doravelli] SKU sequence ready");
+
   const wanted = process.env.MEDUSA_PUBLISHABLE_KEY;
   if (!wanted) return;
   const { data: keys } = await query.graph({ entity: "api_key", fields: ["id", "token"], filters: { type: "publishable" } });
