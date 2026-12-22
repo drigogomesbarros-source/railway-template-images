@@ -1,3 +1,4 @@
+import { initialGoLive } from "./doravelli-go-live"
 import { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 
@@ -181,6 +182,7 @@ export default async function railwaySetup({ container }: ExecArgs) {
   });
   logger.info("[doravelli] SKU sequence, private settings and stock movement history ready");
 
+  await initialGoLive(container);
   const wanted = process.env.MEDUSA_PUBLISHABLE_KEY;
   if (!wanted) return;
   const { data: keys } = await query.graph({ entity: "api_key", fields: ["id", "token"], filters: { type: "publishable" } });
