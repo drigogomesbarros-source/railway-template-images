@@ -133,6 +133,50 @@ export default async function railwaySetup({ container }: ExecArgs) {
       CREATE TRIGGER doravelli_complete_purchase AFTER UPDATE OF status ON doravelli_stock_movements
         FOR EACH ROW EXECUTE FUNCTION doravelli_finish_purchase_receipt();
 
+      CREATE SEQUENCE IF NOT EXISTS doravelli_sale_seq AS bigint START WITH 1;
+      CREATE TABLE IF NOT EXISTS doravelli_sales (
+        id text PRIMARY KEY, number bigint NOT NULL DEFAULT nextval('doravelli_sale_seq') UNIQUE,
+        status text NOT NULL CHECK(status IN ('processing','completed','failed')),
+        location_id text NOT NULL, location_name text NOT NULL, customer_name text,
+        subtotal_cents bigint NOT NULL CHECK(subtotal_cents>0), discount_cents bigint NOT NULL CHECK(discount_cents>=0),
+        total_cents bigint NOT NULL CHECK(total_cents>0 AND total_cents=subtotal_cents-discount_cents),
+        payment_method text NOT NULL CHECK(payment_method IN ('Dinheiro','Pix','Débito','Crédito')),
+        due_date date NOT NULL, is_test boolean NOT NULL DEFAULT false, created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
+      );
+      CREATE TABLE IF NOT EXISTS doravelli_sale_lines (
+        id text PRIMARY KEY, sale_id text NOT NULL REFERENCES doravelli_sales(id), variant_id text NOT NULL,
+        level_id text NOT NULL, sku text, product_name text NOT NULL, variant_name text,
+        quantity integer NOT NULL CHECK(quantity>0), unit_cents bigint NOT NULL CHECK(unit_cents>0),
+        cost_cents bigint, movement_id text NOT NULL UNIQUE, UNIQUE(sale_id,level_id)
+      );
+      CREATE INDEX IF NOT EXISTS doravelli_sales_date_idx ON doravelli_sales(completed_at) WHERE status='completed' AND NOT is_test;
+      CREATE OR REPLACE FUNCTION doravelli_finish_pos_sale() RETURNS trigger LANGUAGE plpgsql AS $$
+      DECLARE sid text; s doravelli_sales%ROWTYPE; settled_now boolean;
+      BEGIN
+        IF NEW.status <> 'completed' OR OLD.status = 'completed' THEN RETURN NEW; END IF;
+        SELECT sale_id INTO sid FROM doravelli_sale_lines WHERE movement_id=NEW.id;
+        IF NOT FOUND THEN RETURN NEW; END IF;
+        SELECT * INTO s FROM doravelli_sales WHERE id=sid FOR UPDATE;
+        IF s.status <> 'processing' THEN RAISE EXCEPTION 'DORAVELLI_SALE_STATE'; END IF;
+        IF NOT EXISTS (
+          SELECT 1 FROM doravelli_sale_lines sl LEFT JOIN doravelli_stock_movements m ON m.id=sl.movement_id
+          WHERE sl.sale_id=sid AND m.status IS DISTINCT FROM 'completed'
+        ) THEN
+          settled_now := s.payment_method IN ('Dinheiro','Pix');
+          UPDATE doravelli_sales SET status='completed',completed_at=now() WHERE id=sid;
+          INSERT INTO doravelli_finance(id,kind,title,category,amount_cents,due_date,status,settlement_date,payment_method,notes,is_test,created_by)
+          VALUES ('sale-'||sid,'receivable','Venda PDV #'||lpad(s.number::text,6,'0'),'Vendas presenciais',s.total_cents,s.due_date,
+            CASE WHEN settled_now THEN 'settled' ELSE 'open' END,CASE WHEN settled_now THEN (now() AT TIME ZONE 'America/Sao_Paulo')::date ELSE NULL END,
+            s.payment_method,'Venda PDV '||sid,s.is_test,s.created_by);
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+      DROP TRIGGER IF EXISTS doravelli_complete_pos ON doravelli_stock_movements;
+      CREATE TRIGGER doravelli_complete_pos AFTER UPDATE OF status ON doravelli_stock_movements
+        FOR EACH ROW EXECUTE FUNCTION doravelli_finish_pos_sale();
+
     `);
   });
   logger.info("[doravelli] SKU sequence, private settings and stock movement history ready");
