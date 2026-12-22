@@ -61,6 +61,9 @@ export default async function railwaySetup({ container }: ExecArgs) {
             UPDATE public.doravelli_stock_movements SET status='completed', completed_at=now() WHERE id=marker;
             RETURN NEW;
           END IF;
+          IF EXISTS (SELECT 1 FROM public.doravelli_stock_movements WHERE id=marker AND status='failed') THEN
+            RAISE EXCEPTION 'DORAVELLI_MOVEMENT_EXPIRED';
+          END IF;
         END IF;
         IF NEW.stocked_quantity IS DISTINCT FROM OLD.stocked_quantity THEN
           INSERT INTO public.doravelli_stock_movements
@@ -78,6 +81,58 @@ export default async function railwaySetup({ container }: ExecArgs) {
       DROP TRIGGER IF EXISTS doravelli_inventory_history ON public.inventory_level;
       CREATE TRIGGER doravelli_inventory_history AFTER UPDATE ON public.inventory_level
         FOR EACH ROW EXECUTE FUNCTION public.doravelli_record_inventory_change();
+
+      CREATE TABLE IF NOT EXISTS doravelli_suppliers (
+        id text PRIMARY KEY, name text NOT NULL, document text, contact text, email text, phone text, address text, notes text,
+        active boolean NOT NULL DEFAULT true, is_test boolean NOT NULL DEFAULT false,
+        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS doravelli_purchases (
+        id text PRIMARY KEY, supplier_id text NOT NULL REFERENCES doravelli_suppliers(id), supplier_name text NOT NULL,
+        status text NOT NULL CHECK(status IN ('open','receiving','received','cancelled')),
+        total_cents bigint NOT NULL CHECK(total_cents>0), due_date date NOT NULL, reference text, notes text,
+        is_test boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(), created_by text NOT NULL,
+        receiving_at timestamptz, received_at timestamptz, received_by text
+      );
+      CREATE TABLE IF NOT EXISTS doravelli_purchase_lines (
+        id text PRIMARY KEY, purchase_id text NOT NULL REFERENCES doravelli_purchases(id), level_id text NOT NULL,
+        sku text, item_title text, location_name text, quantity integer NOT NULL CHECK(quantity>0),
+        unit_cents bigint NOT NULL CHECK(unit_cents>0), movement_id text UNIQUE, UNIQUE(purchase_id,level_id)
+      );
+      CREATE TABLE IF NOT EXISTS doravelli_finance (
+        id text PRIMARY KEY, purchase_id text UNIQUE REFERENCES doravelli_purchases(id),
+        kind text NOT NULL CHECK(kind IN ('payable','receivable')), title text NOT NULL, category text NOT NULL,
+        amount_cents bigint NOT NULL CHECK(amount_cents>0), due_date date NOT NULL,
+        status text NOT NULL CHECK(status IN ('open','settled','cancelled')), settlement_date date, payment_method text,
+        notes text, is_test boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(),
+        created_by text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), updated_by text
+      );
+      CREATE INDEX IF NOT EXISTS doravelli_finance_due_idx ON doravelli_finance(status,due_date);
+      CREATE INDEX IF NOT EXISTS doravelli_purchase_supplier_idx ON doravelli_purchases(supplier_id);
+      CREATE OR REPLACE FUNCTION doravelli_finish_purchase_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+      DECLARE pid text; p doravelli_purchases%ROWTYPE;
+      BEGIN
+        IF NEW.status <> 'completed' OR OLD.status = 'completed' THEN RETURN NEW; END IF;
+        SELECT purchase_id INTO pid FROM doravelli_purchase_lines WHERE movement_id=NEW.id;
+        IF NOT FOUND THEN RETURN NEW; END IF;
+        SELECT * INTO p FROM doravelli_purchases WHERE id=pid FOR UPDATE;
+        IF p.status <> 'receiving' THEN RAISE EXCEPTION 'DORAVELLI_RECEIPT_STATE'; END IF;
+        IF NOT EXISTS (
+          SELECT 1 FROM doravelli_purchase_lines pl
+          LEFT JOIN doravelli_stock_movements m ON m.id=pl.movement_id
+          WHERE pl.purchase_id=pid AND (m.status IS DISTINCT FROM 'completed')
+        ) THEN
+          UPDATE doravelli_purchases SET status='received',received_at=now() WHERE id=pid;
+          INSERT INTO doravelli_finance(id,purchase_id,kind,title,category,amount_cents,due_date,status,notes,is_test,created_by)
+          VALUES ('purchase-'||pid,pid,'payable','Compra - '||p.supplier_name,'Mercadorias',p.total_cents,p.due_date,'open',p.reference,p.is_test,coalesce(p.received_by,p.created_by));
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+      DROP TRIGGER IF EXISTS doravelli_complete_purchase ON doravelli_stock_movements;
+      CREATE TRIGGER doravelli_complete_purchase AFTER UPDATE OF status ON doravelli_stock_movements
+        FOR EACH ROW EXECUTE FUNCTION doravelli_finish_purchase_receipt();
+
     `);
   });
   logger.info("[doravelli] SKU sequence, private settings and stock movement history ready");
