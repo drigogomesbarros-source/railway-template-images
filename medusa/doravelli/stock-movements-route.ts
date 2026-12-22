@@ -71,8 +71,10 @@ export async function POST(req:AuthenticatedMedusaRequest,res:MedusaResponse){
   if(!inserted.length)return res.status(409).json({message:"Operação já em processamento. Atualize o histórico."})
   try{
     const inventory:IInventoryService=req.scope.resolve(Modules.INVENTORY)
-    await inventory.updateInventoryLevels([{inventory_item_id:l.inventory_item_id,location_id:l.location_id,stocked_quantity:next,
-      metadata:{...(l.metadata||{}),doravelli_movement_id:id}}])
+    // The inventory-level model supports metadata; the public input type omits that field.
+    const update={inventory_item_id:l.inventory_item_id,location_id:l.location_id,stocked_quantity:next,
+      metadata:{...(l.metadata||{}),doravelli_movement_id:id}}
+    await inventory.updateInventoryLevels([update])
     const movement=await pg(TABLE).where({id,status:"completed"}).first()
     if(!movement)throw new Error("Não houve confirmação atômica do histórico.")
     return res.json({movement})
