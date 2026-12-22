@@ -9,6 +9,7 @@ RUN git init -q && git remote add origin https://github.com/medusajs/dtc-starter
  && git fetch -q --depth 1 origin "$DTC_COMMIT" && git checkout -q FETCH_HEAD && rm -rf .git
 COPY medusa-config.ts apps/backend/medusa-config.ts
 COPY railway-setup.ts apps/backend/src/scripts/railway-setup.ts
+COPY doravelli-middlewares.ts apps/backend/src/api/middlewares.ts
 RUN corepack enable && pnpm install --frozen-lockfile --filter "@dtc/backend..."
 # medusa build needs about 1.5 GB of heap (it runs out of memory at 1 GB); it doesn't touch the database.
 RUN cd apps/backend && NODE_OPTIONS=--max-old-space-size=2048 pnpm exec medusa build
