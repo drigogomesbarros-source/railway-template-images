@@ -23,6 +23,8 @@ COPY doravelli/brand.tsx apps/backend/src/admin/lib/doravelli-brand.tsx
 COPY doravelli/pos-route.ts apps/backend/src/api/admin/doravelli/pos/route.ts
 COPY doravelli/pos-page.tsx apps/backend/src/admin/routes/pdv/page.tsx
 COPY doravelli/dashboard-page.tsx apps/backend/src/admin/routes/dashboard/page.tsx
+COPY doravelli/go-live.ts apps/backend/src/scripts/doravelli-go-live.ts
+COPY doravelli/install-route.ts apps/backend/src/api/doravelli-install/[asset]/route.ts
 RUN corepack enable && pnpm install --frozen-lockfile --filter "@dtc/backend..."
 # medusa build needs about 1.5 GB of heap (it runs out of memory at 1 GB); it doesn't touch the database.
 RUN cd apps/backend && NODE_OPTIONS=--max-old-space-size=2048 pnpm exec medusa build
