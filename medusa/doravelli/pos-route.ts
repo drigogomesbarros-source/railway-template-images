@@ -82,7 +82,7 @@ export async function POST(req:AuthenticatedMedusaRequest,res:MedusaResponse){
       await trx(S).insert({id,status:"processing",location_id:loc,location_name:items[0].location_name,customer_name:customer,subtotal_cents:subtotal,discount_cents:discount,total_cents:subtotal-discount,payment_method:method,due_date:due,is_test:test,created_by:actor})
       const updates:{inventory_item_id:string;location_id:string;stocked_quantity:number;metadata:Record<string,unknown>}[]=[]
       for(const i of items.sort((a,b)=>a.level_id.localeCompare(b.level_id))){
-        const l=lines.find((l:any)=>l.variant_id===i.variant_id),mid=randomUUID(),after=i.stocked-l.quantity
+        const l=lines.find((l:any)=>l.variant_id===i.variant_id);check(l,"Item da venda não encontrado.");const mid=randomUUID(),after=i.stocked-l.quantity
         await trx(M).insert({id:mid,level_id:i.level_id,item_id:i.inventory_item_id,location_id:loc,sku:i.sku,item_title:i.product_name,location_name:i.location_name,direction:"saida",quantity:l.quantity,previous_stock:i.stocked,resulting_stock:after,reason:"Venda presencial",note:(test?"TESTE INTERNO - ":"")+"Venda PDV "+id,actor_id:actor,actor_name:actorName,status:"pending"})
         await trx(L).insert({id:randomUUID(),sale_id:id,variant_id:i.variant_id,level_id:i.level_id,sku:i.sku,product_name:i.product_name,variant_name:i.variant_name,quantity:l.quantity,unit_cents:i.unit_cents,cost_cents:i.cost_cents,movement_id:mid})
         updates.push({inventory_item_id:i.inventory_item_id,location_id:loc,stocked_quantity:after,metadata:{...(i.metadata||{}),doravelli_movement_id:mid}})
