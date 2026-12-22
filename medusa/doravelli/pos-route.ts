@@ -18,11 +18,11 @@ async function catalog(req:AuthenticatedMedusaRequest,pg:any,loc:string,test:boo
   if(!test)pq=pq.where("p.status","published")
   if(variantIds)pq=pq.whereIn("p.id",pg("product_variant").whereIn("id",variantIds).whereNull("deleted_at").select("product_id"))
   else if(q)pq=pq.where((b:any)=>b.whereILike("p.title","%"+q+"%").orWhereIn("p.id",pg("product_variant").whereNull("deleted_at").whereILike("sku","%"+q+"%").select("product_id")))
-  const ids=(await pq.orderBy("p.title").limit(100)).map((p:any)=>p.id)
+  const ids:string[]=(await pq.orderBy("p.title").limit(100)).map((p:any)=>String(p.id))
   if(!ids.length)return []
   const query=req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const {data}=await query.graph({entity:"product",fields:["id","title","thumbnail","status","variants.id","variants.title","variants.sku","variants.manage_inventory","variants.price_set.prices.*","variants.price_set.prices.price_rules.id","variants.inventory_items.required_quantity","variants.inventory_items.inventory.id"],filters:{id:ids}})
-  const variants=(data as any[]).flatMap(p=>(p.variants||[]).map((v:any)=>({p,v}))).filter(({v})=>!variantIds||variantIds.includes(v.id))
+  const variants=(data as unknown as any[]).flatMap(p=>(p.variants||[]).map((v:any)=>({p,v}))).filter(({v})=>!variantIds||variantIds.includes(v.id))
   const eligible=variants.filter(({v})=>v.manage_inventory&&v.inventory_items?.length===1&&Number(v.inventory_items[0].required_quantity)===1&&v.inventory_items[0].inventory?.id&&price(v)!==null)
   const inventoryIds=eligible.map(({v})=>v.inventory_items[0].inventory.id)
   if(!inventoryIds.length)return []
@@ -49,11 +49,11 @@ export async function GET(req:AuthenticatedMedusaRequest,res:MedusaResponse){
   try{
     if(req.query.view==="dashboard"){const n=Number(req.query.days);return res.json(await dashboard(pg,[7,30,90].includes(n)?n:30))}
     const test=req.query.tests==="1",q=typeof req.query.q==="string"?req.query.q.trim().slice(0,100):""
-    const locations=await pg("stock_location").whereNull("deleted_at").orderBy("name").select("id","name")
+    const locations:{id:string;name:string}[]=await pg("stock_location").whereNull("deleted_at").orderBy("name").select("id","name")
     const loc=typeof req.query.location_id==="string"?req.query.location_id:locations[0]?.id
     const items=loc?await catalog(req,pg,loc,test,q):[]
     const sales=await pg(S).where({status:"completed",is_test:test}).orderBy("completed_at","desc").limit(50)
-    const lines=sales.length?await pg(L).whereIn("sale_id",sales.map(s=>s.id)):[]
+    const lines:any[]=sales.length?await pg(L).whereIn("sale_id",sales.map(s=>s.id)):[]
     return res.json({locations,location_id:loc,items:items.map(({metadata,...i})=>i),sales:sales.map(s=>({...s,lines:lines.filter(l=>l.sale_id===s.id)}))})
   }catch(e){req.scope.resolve(ContainerRegistrationKeys.LOGGER).warn("[doravelli] POS GET: "+String(e));return res.status(500).json({message:"Não foi possível carregar os dados."})}
 }
