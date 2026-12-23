@@ -65,6 +65,8 @@ module.exports = defineConfig({
               "Bem-vindo ao Medusa": "Bem-vindo à Doravelli",
               "Bem-vindo à Medusa": "Bem-vindo à Doravelli",
               "Welcome to Medusa": "Bem-vindo à Doravelli",
+              "Show password": "Mostrar senha",
+              "Hide password": "Ocultar senha",
               "Faça login para acessar a área da conta": "Acesse seu painel de gestão",
               "Sign in to access the account area": "Acesse seu painel de gestão",
               "Comece a usar o Medusa Admin imediatamente.": "Comece a usar o Portal Doravelli.",
@@ -111,7 +113,7 @@ html.dor-auth:not(.dark) #root > div,html.dor-auth:not(.dark) #medusa > div{back
 html.dor-auth .dor-auth-card{width:min(92vw,400px)!important;max-width:400px!important;padding:32px!important;border:1px solid #e6d5dd;border-radius:20px;box-shadow:0 18px 55px #75092e14;background:#fff;color:#37242d}
 html.dor-auth .dor-auth-card h1,html.dor-auth .dor-auth-card h2{color:#75092e;font-size:22px;text-align:center;line-height:1.25}
 html.dor-auth .dor-auth-logo{background:white url('/doravelli-install/icon192.png') center/contain no-repeat!important;width:100px!important;height:100px!important;min-height:100px!important;box-shadow:none!important;border:0!important;border-radius:14px!important}
-html.dor-auth .dor-auth-logo > svg{visibility:hidden!important}
+html.dor-auth .dor-auth-logo > *{visibility:hidden!important}
 html.dor-auth .dor-auth-logo::after{display:none!important}
 html.dor-auth .dor-auth-card button[type="submit"]{background:#75092e!important;color:#fff!important;border-color:#75092e!important}
 html.dor-auth .dor-auth-card button[type="submit"]:hover{background:#5c0927!important}
