@@ -93,7 +93,7 @@ export default async function railwaySetup({ container }: ExecArgs) {
         color text NOT NULL DEFAULT '', extra text NOT NULL DEFAULT '',
         updated_at timestamptz NOT NULL DEFAULT now()
       );
-      CREATE OR REPLACE FUNCTION doravelli_capture_stock_registration() RETURNS trigger LANGUAGE plpgsql AS $
+      CREATE OR REPLACE FUNCTION doravelli_capture_stock_registration() RETURNS trigger LANGUAGE plpgsql AS $$
       DECLARE details jsonb; supplier text;
       BEGIN
         details := NEW.metadata::jsonb -> 'doravelli_stock_registration';
@@ -113,7 +113,7 @@ export default async function railwaySetup({ container }: ExecArgs) {
         NEW.status := 'draft';
         RETURN NEW;
       END;
-      $;
+      $$;
       DROP TRIGGER IF EXISTS doravelli_capture_stock_registration ON public.product;
       CREATE TRIGGER doravelli_capture_stock_registration BEFORE INSERT ON public.product
         FOR EACH ROW EXECUTE FUNCTION doravelli_capture_stock_registration();
