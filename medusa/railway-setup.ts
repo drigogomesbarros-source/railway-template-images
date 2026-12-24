@@ -88,6 +88,35 @@ export default async function railwaySetup({ container }: ExecArgs) {
         active boolean NOT NULL DEFAULT true, is_test boolean NOT NULL DEFAULT false,
         created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS doravelli_product_stock_details (
+        product_id text PRIMARY KEY, supplier_id text REFERENCES doravelli_suppliers(id),
+        color text NOT NULL DEFAULT '', extra text NOT NULL DEFAULT '',
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE OR REPLACE FUNCTION doravelli_capture_stock_registration() RETURNS trigger LANGUAGE plpgsql AS $
+      DECLARE details jsonb; supplier text;
+      BEGIN
+        details := NEW.metadata::jsonb -> 'doravelli_stock_registration';
+        IF details IS NULL THEN RETURN NEW; END IF;
+        IF jsonb_typeof(details) <> 'object' THEN RAISE EXCEPTION 'Dados de estoque inválidos'; END IF;
+        supplier := nullif(details->>'supplier_id','');
+        IF supplier IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM doravelli_suppliers s WHERE s.id=supplier AND s.active
+            AND s.is_test=(NEW.title ILIKE 'TESTE INTERNO%')
+        ) THEN RAISE EXCEPTION 'Fornecedor inválido ou inativo'; END IF;
+        IF length(coalesce(details->>'color',''))>80 OR length(coalesce(details->>'extra',''))>500
+          THEN RAISE EXCEPTION 'Campos de estoque excedem o tamanho permitido'; END IF;
+        INSERT INTO doravelli_product_stock_details(product_id,supplier_id,color,extra)
+        VALUES(NEW.id,supplier,coalesce(details->>'color',''),coalesce(details->>'extra',''))
+        ON CONFLICT(product_id) DO UPDATE SET supplier_id=EXCLUDED.supplier_id,color=EXCLUDED.color,extra=EXCLUDED.extra,updated_at=now();
+        NEW.metadata := NEW.metadata::jsonb - 'doravelli_stock_registration';
+        NEW.status := 'draft';
+        RETURN NEW;
+      END;
+      $;
+      DROP TRIGGER IF EXISTS doravelli_capture_stock_registration ON public.product;
+      CREATE TRIGGER doravelli_capture_stock_registration BEFORE INSERT ON public.product
+        FOR EACH ROW EXECUTE FUNCTION doravelli_capture_stock_registration();
       CREATE TABLE IF NOT EXISTS doravelli_purchases (
         id text PRIMARY KEY, supplier_id text NOT NULL REFERENCES doravelli_suppliers(id), supplier_name text NOT NULL,
         status text NOT NULL CHECK(status IN ('open','receiving','received','cancelled')),

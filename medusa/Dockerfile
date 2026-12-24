@@ -19,6 +19,7 @@ COPY doravelli/business-page.tsx apps/backend/src/admin/lib/doravelli-business.t
 COPY doravelli/fornecedores-page.tsx apps/backend/src/admin/routes/fornecedores/page.tsx
 COPY doravelli/compras-page.tsx apps/backend/src/admin/routes/compras/page.tsx
 COPY doravelli/financeiro-page.tsx apps/backend/src/admin/routes/financeiro/page.tsx
+COPY doravelli/stock-create-page.tsx apps/backend/src/admin/routes/cadastro-estoque/page.tsx
 COPY doravelli/brand.tsx apps/backend/src/admin/lib/doravelli-brand.tsx
 COPY doravelli/pos-route.ts apps/backend/src/api/admin/doravelli/pos/route.ts
 COPY doravelli/pos-page.tsx apps/backend/src/admin/routes/pdv/page.tsx

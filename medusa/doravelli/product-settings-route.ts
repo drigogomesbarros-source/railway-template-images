@@ -8,6 +8,8 @@ type Variant = { id: string; title: string; sku?: string; manage_inventory: bool
 type Settings = { variant_id: string; cost_cents: number | null; minimum_stock: number | null }
 
 const TABLE = "doravelli_variant_settings"
+const DETAIL = "doravelli_product_stock_details"
+async function suppliers(pg:any, includeInactive=false){const q=pg("doravelli_suppliers").select("id","name","active","is_test").where({is_test:false});if(!includeInactive)q.where({active:true});return q.orderBy("name") }
 function authorize(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "private, no-store")
   if (req.auth_context?.actor_type !== "user" || !req.auth_context.actor_id) {
@@ -46,6 +48,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   if (!authorize(req,res)) return
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const pg = req.scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  if(req.params.id==="new") return res.json({suppliers:await suppliers(pg)})
   const { data } = await query.graph({
     entity: "product",
     fields: ["id", "variants.id", "variants.title", "variants.sku", "variants.manage_inventory", "variants.allow_backorder",
@@ -59,7 +62,8 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const variants = product.variants || []
   const rows: Settings[] = variants.length ? await pg(TABLE).whereIn("variant_id", variants.map(v => v.id)).select("variant_id","cost_cents","minimum_stock") : []
   const settings = new Map(rows.map(r => [r.variant_id,r]))
-  return res.json({ variants: variants.map(v => ({
+  const stock_details=await pg(DETAIL).where({product_id:product.id}).first() || {supplier_id:null,color:"",extra:""}
+  return res.json({ stock_details, suppliers:await suppliers(pg,true), variants: variants.map(v => ({
     id: v.id, title: v.title, sku: v.sku, manage_inventory: v.manage_inventory, allow_backorder: v.allow_backorder,
     sale_price: basePrice(v), available_stock: available(v),
     cost_cents: settings.get(v.id)?.cost_cents ?? null,
@@ -73,7 +77,20 @@ function validInteger(value: unknown, max: number) {
 
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   if (!authorize(req,res)) return
-  const body = req.body as Partial<Settings> | undefined
+  const body = req.body as (Partial<Settings> & {stock_details?:{supplier_id:unknown;color:unknown;extra:unknown}}) | undefined
+  if(body?.stock_details){
+    const d=body.stock_details
+    if((d.supplier_id!==null&&typeof d.supplier_id!=="string")||typeof d.color!=="string"||typeof d.extra!=="string"||d.color.trim().length>80||d.extra.trim().length>500)return res.status(400).json({message:"Dados de estoque inválidos."})
+    const pg=req.scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    const product=await pg("product").where({id:req.params.id}).whereNull("deleted_at").first("id","title")
+    if(!product)return res.status(404).json({message:"Produto não encontrado."})
+    const previous=await pg(DETAIL).where({product_id:product.id}).first()
+    const supplierId=typeof d.supplier_id==="string"?d.supplier_id.trim()||null:null
+    if(supplierId){const s=await pg("doravelli_suppliers").where({id:supplierId,is_test:/^TESTE INTERNO/i.test(product.title)}).first("id","active");if(!s||(!s.active&&previous?.supplier_id!==supplierId))return res.status(400).json({message:"Selecione um fornecedor ativo."})}
+    const record={product_id:product.id,supplier_id:supplierId,color:d.color.trim(),extra:d.extra.trim(),updated_at:new Date()}
+    await pg(DETAIL).insert(record).onConflict("product_id").merge()
+    return res.json({stock_details:record})
+  }
   if (!body || typeof body.variant_id !== "string" || !validInteger(body.cost_cents, 2147483647) || !validInteger(body.minimum_stock, 2147483647)) {
     return res.status(400).json({ message: "Informe custo e estoque mínimo válidos, não negativos." })
   }

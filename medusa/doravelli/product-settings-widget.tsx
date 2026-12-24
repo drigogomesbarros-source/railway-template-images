@@ -91,14 +91,33 @@ function VariantEditor({v,productId,onSaved}:{v:Variant;productId:string;onSaved
     <div className="flex items-center justify-between gap-3"><p role={error?"alert":"status"} className={error?"txt-small text-ui-fg-error":"txt-small text-ui-fg-subtle"}>{feedback}</p><Button size="small" variant="primary" onClick={save} disabled={!dirty||saving} isLoading={saving}>Salvar dados</Button></div>
   </div>
 }
+type StockDetails={supplier_id:string|null;color:string;extra:string}
+type StockSupplier={id:string;name:string;active:boolean}
+function StockDetailsEditor({productId,details,suppliers,onSaved}:{productId:string;details:StockDetails;suppliers:StockSupplier[];onSaved:(d:StockDetails)=>void}){
+ const [value,setValue]=useState(details),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState("")
+ const change=(k:keyof StockDetails,v:string|null)=>{setValue(x=>({...x,[k]:v}));setFeedback("")}
+ const dirty=value.supplier_id!==details.supplier_id||value.color!==details.color||value.extra!==details.extra
+ async function save(){setBusy(true);setFeedback("");try{const r=await api<{stock_details:StockDetails}>(productId,{stock_details:value});setValue(r.stock_details);onSaved(r.stock_details);setFeedback("Dados de estoque salvos.")}catch(e){setFeedback(e instanceof Error?e.message:"Erro ao salvar.")}finally{setBusy(false)}}
+ return <div className="flex flex-col gap-3 px-6 py-4 border-t border-ui-border-base">
+ <Heading level="h2">Dados internos de estoque</Heading>
+ <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+ <label className="flex flex-col gap-1 txt-small">Fornecedor<select className="w-full rounded-md border border-ui-border-base bg-ui-bg-field px-3 py-2 text-sm" value={value.supplier_id||""} onChange={e=>change("supplier_id",e.target.value||null)} disabled={busy}><option value="">Sem fornecedor</option>{suppliers.filter(s=>s.active||s.id===value.supplier_id).map(s=><option key={s.id} value={s.id}>{s.name}{!s.active?" (inativo)":""}</option>)}</select></label>
+ <label className="flex flex-col gap-1 txt-small">Cor<Input value={value.color} onChange={e=>change("color",e.target.value)} maxLength={80} disabled={busy}/></label>
+ </div><label className="flex flex-col gap-1 txt-small">Extra / observações internas<textarea className="w-full rounded-md border border-ui-border-base bg-ui-bg-field px-3 py-2" rows={3} value={value.extra} onChange={e=>change("extra",e.target.value)} maxLength={500} disabled={busy}/></label>
+ <div className="flex justify-between items-center gap-2"><p role="status" className="txt-small">{feedback}</p><Button size="small" onClick={save} isLoading={busy} disabled={busy||!dirty}>Salvar dados de estoque</Button></div>
+ </div>
+}
+
 const ProductSettings=({data}:DetailWidgetProps<AdminProduct>)=>{
   const [variants,setVariants]=useState<Variant[]|null>(null)
+  const [stock,setStock]=useState<StockDetails|null>(null)
+  const [suppliers,setSuppliers]=useState<StockSupplier[]>([])
   const [error,setError]=useState("")
   const [version,setVersion]=useState(0)
   useEffect(()=>{
     let active=true
-    setVariants(null);setError("")
-    api<{variants:Variant[]}>(data.id).then(result=>{if(active)setVariants(result.variants)})
+    setVariants(null);setStock(null);setError("")
+    api<{variants:Variant[];stock_details:StockDetails;suppliers:StockSupplier[]}>(data.id).then(result=>{if(active){setVariants(result.variants);setStock(result.stock_details);setSuppliers(result.suppliers||[])}})
       .catch(e=>{if(active)setError(e instanceof Error?e.message:"Não foi possível carregar.")})
     return ()=>{active=false}
   },[data.id,version])
@@ -110,6 +129,7 @@ const ProductSettings=({data}:DetailWidgetProps<AdminProduct>)=>{
       </div>
       <p className="txt-small text-ui-fg-subtle">Dados privados da administração. O preço de venda é o preço base em reais, editável nas variantes. Margem bruta não inclui taxas, impostos, frete ou descontos. Estoque disponível considera todos os locais e reservas.</p>
     </div>
+    {stock&&<StockDetailsEditor key={data.id+":"+version} productId={data.id} details={stock} suppliers={suppliers} onSaved={setStock}/>}
     {error?<div className="px-6 pb-4 txt-small text-ui-fg-error" role="alert">{error}</div>:variants===null?<p className="px-6 pb-4 txt-small text-ui-fg-subtle">Carregando dados...</p>:variants.length===0?<p className="px-6 pb-4 txt-small text-ui-fg-subtle">Nenhuma variante cadastrada.</p>:variants.map(v=><VariantEditor key={v.id} v={v} productId={data.id} onSaved={updated=>setVariants(current=>current?.map(item=>item.id===updated.id?updated:item)||[])}/>)}
   </Container>
 }

@@ -27,6 +27,17 @@ function generateSku(mode: Mode) {
       // validate the augmented request body.
       const body = record(req.validatedBody) ? req.validatedBody : req.body
       if (!record(body)) return next()
+      if(mode==="product"&&record(body.metadata)&&record(body.metadata.doravelli_stock_registration)){
+        const d=body.metadata.doravelli_stock_registration
+        if((d.supplier_id!==null&&typeof d.supplier_id!=="string")||typeof d.color!=="string"||typeof d.extra!=="string"||d.color.length>80||d.extra.length>500)throw new MedusaError(MedusaError.Types.INVALID_DATA,"Dados de estoque inválidos.")
+        if(typeof d.supplier_id==="string"&&d.supplier_id){
+          const pg=req.scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+          const supplier=await pg("doravelli_suppliers").where({id:d.supplier_id,active:true,is_test:/^TESTE INTERNO/i.test(String(body.title||""))}).first("id")
+          if(!supplier)throw new MedusaError(MedusaError.Types.INVALID_DATA,"Selecione um fornecedor ativo.")
+        }
+        body.status="draft"
+        for(const variant of variantsFor(body,mode)){variant.manage_inventory=true;variant.allow_backorder=false;variant.prices=[]}
+      }
       const variants = variantsFor(body, mode)
       if (!variants.length) return next()
       const pg = req.scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)
